@@ -13,3 +13,6 @@ spring:
     driver-class-name: com.mysql.cj.jdbc.Driver
   jpa:
     generate-ddl: true
+    # OSIV OFF: 요청이 끝날 때까지 EntityManager(와 HOLD 모드의 DB 커넥션)를 붙잡지 않는다.
+    # 트랜잭션 밖에서 LAZY 연관을 읽으면 LazyInitializationException이 나므로, 필요한 연관은 조회 시점에 함께 로딩한다.
+    open-in-view: false

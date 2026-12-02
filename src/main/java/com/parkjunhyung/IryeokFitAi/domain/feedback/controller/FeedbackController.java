@@ -1,0 +1,63 @@
+package com.parkjunhyung.IryeokFitAi.domain.feedback.controller;
+
+import com.parkjunhyung.IryeokFitAi.domain.feedback.dto.FeedbackDto;
+import com.parkjunhyung.IryeokFitAi.domain.feedback.entity.ENUM.FeedbackStatus;
+import com.parkjunhyung.IryeokFitAi.domain.feedback.entity.Feedback;
+import com.parkjunhyung.IryeokFitAi.domain.feedback.service.FeedbackService;
+import com.parkjunhyung.IryeokFitAi.domain.report.service.ReportService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.core.userdetails.User;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+
+@RestController
+@RequestMapping("/feedbacks")
+@RequiredArgsConstructor
+public class FeedbackController {
+    private final FeedbackService feedbackService;
+    private final ReportService reportService; // IRYEOKFIT-020 관련, 리포트 Status 변경 위한 의존성
+
+    @GetMapping("/{reportId}")
+    public ResponseEntity<List<FeedbackDto>> getFeedbacksByReportId(
+            @PathVariable Long reportId,
+            @AuthenticationPrincipal User principal
+    ) {
+        reportService.getReportByIdWithCheck(reportId, principal.getUsername());
+        List<FeedbackDto> feedbacks = feedbackService.getFeedbackByReport(reportId).stream()
+                .map(FeedbackDto::from)
+                .toList();
+        return ResponseEntity.ok(feedbacks);
+    }
+
+    @GetMapping("/report/{reportId}")
+    public ResponseEntity<List<Feedback>> getFeedbackByReport(
+            @PathVariable Long reportId,
+            @AuthenticationPrincipal User principal
+    ) {
+        reportService.getReportByIdWithCheck(reportId, principal.getUsername());
+        return ResponseEntity.ok(feedbackService.getFeedbackByReport(reportId));
+    }
+
+    @PatchMapping("/{feedbackId}/status")
+    public ResponseEntity<Void> updateFeedbackStatus(@PathVariable Long feedbackId, @RequestParam FeedbackStatus status) {
+        feedbackService.updateFeedbackStatus(feedbackId, status);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/generate/{reportId}")
+    public ResponseEntity<List<FeedbackDto>> generateFeedbackForReport(
+            @PathVariable Long reportId,
+            @AuthenticationPrincipal User principal
+    ) {
+        reportService.getReportByIdWithCheck(reportId, principal.getUsername());
+        List<Feedback> newFeedbacks = feedbackService.generateFeedback(reportId);
+
+//        reportService.updateReportStatus(reportId, ReportStatus.COMPLETED); // ReportStatus 변경(IRYEOKFIT-020 이슈)
+
+        List<FeedbackDto> dtoList = newFeedbacks.stream().map(FeedbackDto::from).toList();
+        return ResponseEntity.ok(dtoList);
+    }
+}

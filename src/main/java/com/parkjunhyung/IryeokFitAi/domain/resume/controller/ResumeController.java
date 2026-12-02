@@ -39,10 +39,11 @@ public class ResumeController {
     ) {
         Report report = reportService.getReportByIdWithCheck(reportId, principal.getUsername());
 
-        Resume resume = report.getResume();
-        if (resume == null) {
+        if (report.getResume() == null) {
             throw new CustomException(ErrorCode.REPORT_RESUME_NOT_LINKED);
         }
+        // report.getResume()의 images는 초기화되지 않은 LAZY 컬렉션이라 OSIV OFF에서 읽을 수 없다 → images와 함께 다시 조회
+        Resume resume = resumeService.getResumeById(report.getResume().getId());
         List<String> imageUrls = ResumeDto.sortedImageUrls(resume);
         return ResponseEntity.ok(Map.of("imageUrls", imageUrls));
     }

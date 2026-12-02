@@ -25,8 +25,9 @@ public class ResumeService {
     private final UserRepository userRepository;
     private final S3Service s3Service;
 
+    // images까지 로딩된 Resume을 반환한다 (ResumeDto 변환이 트랜잭션 밖에서 images를 읽음)
     public Resume getResumeById(Long resumeId) {
-        return resumeRepository.findById(resumeId)
+        return resumeRepository.findWithImagesById(resumeId)
                 .orElseThrow(() -> new CustomException(ErrorCode.RESUME_NOT_FOUND, "resume_id=" + resumeId));
     }
 

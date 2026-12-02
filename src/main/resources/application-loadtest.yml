@@ -12,3 +12,13 @@ security:
 monitoring:
   resource-metrics:
     interval-ms: 1000 # 1초마다 로깅
+
+loadtest:
+  # 장애 주입 스위치(/loadtest/chat-stub) 보호 토큰. 비어 있으면 스위치는 404로 닫힌다.
+  admin-token: ${LOADTEST_ADMIN_TOKEN:}
+  # 가짜 ChatModel 초기값 (실행 중 /loadtest/chat-stub 으로 변경 가능)
+  chat-stub:
+    min-latency-ms: 5000
+    max-latency-ms: 7500
+    error-rate: 0.0
+    error-latency-ms: 500

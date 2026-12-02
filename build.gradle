@@ -58,5 +58,5 @@ tasks.named('jar') {
 }
 
 tasks.named('bootJar') {
-	exclude '**/application-local.yml'
+	exclude '**/application-local.yml', '**/application-loadtest.yml'
 }

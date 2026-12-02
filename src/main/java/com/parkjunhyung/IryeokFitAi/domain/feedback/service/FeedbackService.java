@@ -39,6 +39,7 @@ public class FeedbackService {
     private final String bucketName;
     private final String promptKey;
     private final ChatClient chatClient;
+    private final FeedbackMetrics feedbackMetrics;
 
     // 짧은 트랜잭션을 여러 번 명시적으로 여닫기 위한 템플릿.
     // self-invocation 문제 없이 메서드 중간에서도 트랜잭션 경계를 잡을 수 있다.
@@ -52,6 +53,7 @@ public class FeedbackService {
             ChatModel chatModel,
             S3Template s3Template,
             PlatformTransactionManager transactionManager,
+            FeedbackMetrics feedbackMetrics,
             @Value("${spring.cloud.aws.s3.bucket}") String bucketName,
             @Value("${spring.cloud.aws.s3.prompt-key:prompts/feedback-prompt.txt}") String promptKey
     ) {
@@ -64,17 +66,21 @@ public class FeedbackService {
         this.promptKey = promptKey;
         this.chatClient = ChatClient.create(chatModel);
         this.transactionTemplate = new TransactionTemplate(transactionManager);
+        this.feedbackMetrics = feedbackMetrics;
     }
 
     // 전체 메서드에는 @Transactional을 붙이지 않는다 -> 외부 I/O 구간엔 DB 커넥션이 물려있지 않다.
-    public List<Feedback> generateFeedback(Long reportId) {
+    public List<Feedback> generateFeedback(Long reportId, LocalDateTime requestedAt) {
         ReportContext context = loadReportContext(reportId);
         Report report = context.report();
 
         String prompt = buildPrompt(context.jobPostingText(), context.resumeText());
 
+        feedbackMetrics.aiCallStarted(reportId);
+        long aiStart = System.nanoTime();
         String rawResponse = Objects.requireNonNullElse(
                 chatClient.prompt(prompt).call().content(), "");
+        long aiMs = (System.nanoTime() - aiStart) / 1_000_000;
 
         String cleanedResponse = rawResponse
                 .replace("```json", "")
@@ -83,20 +89,27 @@ public class FeedbackService {
 
         List<Feedback> newFeedbacks = parseFeedbackJson(cleanedResponse, report);
 
-        return Objects.requireNonNull(transactionTemplate.execute(status -> {
+        List<Feedback> saved = Objects.requireNonNull(transactionTemplate.execute(status -> {
             reportService.markAsCompleted(report.getId());
             report.setStatus(ReportStatus.COMPLETED);
+            report.setFeedbackRequestedAt(requestedAt);
+            report.setFeedbackStartedAt(context.startedAt());
+            report.setFeedbackCompletedAt(LocalDateTime.now());
             reportRepository.save(report);
             return feedbackRepository.saveAll(newFeedbacks);
         }));
+        feedbackMetrics.completed(reportId, requestedAt, context.startedAt(), report.getFeedbackCompletedAt(), aiMs);
+        return saved;
     }
 
-    private record ReportContext(Report report, String jobPostingText, String resumeText) {
+    private record ReportContext(Report report, String jobPostingText, String resumeText, LocalDateTime startedAt) {
     }
 
     // report 조회 + LAZY resume 해석까지만 트랜잭션 안에서 끝낸다.
     private ReportContext loadReportContext(Long reportId) {
         return Objects.requireNonNull(transactionTemplate.execute(status -> {
+            // 첫 트랜잭션(= 커넥션 획득) 시작 시각. requested→started 차이 = 처리 시작 전 대기 시간.
+            LocalDateTime startedAt = LocalDateTime.now();
             Report report = reportRepository.findById(reportId)
                     .orElseThrow(() -> new CustomException(ErrorCode.REPORT_NOT_FOUND, "report_id=" + reportId));
 
@@ -118,7 +131,7 @@ public class FeedbackService {
                     report.getPreferred(),
                     report.getSkills());
 
-            return new ReportContext(report, jobPostingText, resumeText);
+            return new ReportContext(report, jobPostingText, resumeText, startedAt);
         }));
     }
 

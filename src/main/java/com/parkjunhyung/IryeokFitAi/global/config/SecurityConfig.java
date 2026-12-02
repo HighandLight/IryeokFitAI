@@ -37,6 +37,8 @@ public class SecurityConfig {
                 .csrf(AbstractHttpConfigurer::disable)
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/actuator/health/liveness", "/actuator/health/readiness").permitAll()
+                        // 장애 주입 스위치: loadtest 프로파일에서만 컨트롤러가 존재하고, 자체 토큰(X-Loadtest-Token)으로 보호
+                        .requestMatchers("/loadtest/chat-stub").permitAll()
                         .requestMatchers(HttpMethod.GET, "/resume/new", "/reports", "/reports/{reportId:[0-9]+}", "/report.html").permitAll()
                         .requestMatchers("/", "/config/lambda-url", "/ws/**", "/report", "/auth/login", "/index", "/signin", "/signup", "/users", "/css/**", "/js/**", "/img/**", "/error").permitAll()
                         .anyRequest().authenticated()

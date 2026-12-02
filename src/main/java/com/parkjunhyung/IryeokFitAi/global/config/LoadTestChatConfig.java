@@ -6,6 +6,7 @@ import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Primary;
 import org.springframework.context.annotation.Profile;
 
 import java.util.List;
@@ -17,6 +18,7 @@ import java.util.concurrent.ThreadLocalRandom;
 public class LoadTestChatConfig {
 
     @Bean
+    @Primary // exclude 설정이 환경변수 등으로 무시돼도 loadtest에선 항상 가짜 모델 주입
     public ChatModel fakeChatModel() {
         return prompt -> {
             try {
